@@ -15,6 +15,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 body {
   min-height: 100vh;
   margin: 0;
@@ -228,7 +232,71 @@ select {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
   gap: 12px;
+  align-items: start;
+}
+
+.reservation-header-row {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.request-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.request-badge.booking {
+  background: #e1f3f2;
+  color: var(--brand-dark);
+}
+
+.request-badge.quote {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.reservation-addons-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.reservation-total {
+  margin: 6px 0 0;
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.reservation-notes {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--brand);
+  border-radius: 4px;
+  background: #ffffff;
+  color: var(--ink);
+  font-size: 0.85rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.reservation-meta {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 0.78rem;
 }
 
 .reservation-actions {

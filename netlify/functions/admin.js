@@ -1,12 +1,17 @@
+const crypto = require('crypto');
+const { connectStorage } = require('../../lib/storage');
 const {
   loadAvailability,
   saveAvailability,
   timeSlots,
-} = require('./availability');
+} = require('../../lib/availability');
 const {
   loadReservations,
   saveReservations,
-} = require('./reservations');
+  withReservationLock,
+} = require('../../lib/reservations');
+
+const ALLOWED_STATUSES = ['new', 'confirmed', 'done', 'cancelled'];
 
 function json(statusCode, payload) {
   return {
@@ -19,23 +24,33 @@ function json(statusCode, payload) {
   };
 }
 
+function sha256Digest(value) {
+  return crypto.createHash('sha256').update(String(value), 'utf8').digest();
+}
+
 function isAuthorized(event) {
   const expected = process.env.ADMIN_PASSWORD;
-  const provided = event.headers['x-admin-password'] || event.headers['X-Admin-Password'];
-  return Boolean(expected && provided && provided === expected);
+  const headers = event.headers || {};
+  const provided = headers['x-admin-password'] || headers['X-Admin-Password'];
+  if (!expected || typeof provided !== 'string' || !provided) {
+    return false;
+  }
+  return crypto.timingSafeEqual(sha256Digest(provided), sha256Digest(expected));
 }
 
 exports.handler = async (event) => {
+  connectStorage(event);
+
   if (event.httpMethod === 'OPTIONS') {
     return json(204, {});
   }
 
   if (!process.env.ADMIN_PASSWORD) {
-    return json(500, { message: 'Admin is not configured. Add ADMIN_PASSWORD in Netlify environment variables.' });
+    return json(503, { message: 'Admin access is currently unavailable.' });
   }
 
   if (!isAuthorized(event)) {
-    return json(401, { message: 'Wrong admin password.' });
+    return json(401, { message: 'Unauthorized.' });
   }
 
   try {
@@ -51,7 +66,18 @@ exports.handler = async (event) => {
       return json(405, { message: 'Method not allowed.' });
     }
 
-    const body = JSON.parse(event.body || '{}');
+    let body;
+    try {
+      body = typeof event.body === 'string'
+        ? JSON.parse(event.body || '{}')
+        : event.body || {};
+    } catch (parseError) {
+      return json(400, { message: 'Invalid JSON request.' });
+    }
+
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return json(400, { message: 'Invalid JSON request.' });
+    }
 
     if (body.action === 'saveAvailability') {
       const availability = await saveAvailability(body.availability || {});
@@ -59,26 +85,44 @@ exports.handler = async (event) => {
     }
 
     if (body.action === 'updateReservationStatus') {
-      const reservations = await loadReservations();
-      const updated = reservations.map((reservation) => (
-        reservation.id === body.id
-          ? { ...reservation, status: String(body.status || 'new'), updatedAt: new Date().toISOString() }
-          : reservation
-      ));
-      await saveReservations(updated);
+      const id = String(body.id || '').trim();
+      const status = String(body.status || '').trim();
+      if (!id) {
+        return json(400, { message: 'Reservation id is required.' });
+      }
+      if (!ALLOWED_STATUSES.includes(status)) {
+        return json(400, { message: 'Invalid reservation status.' });
+      }
+      const updated = await withReservationLock(async () => {
+        const reservations = await loadReservations();
+        const nextReservations = reservations.map((reservation) => (
+          reservation.id === id
+            ? { ...reservation, status, updatedAt: new Date().toISOString() }
+            : reservation
+        ));
+        await saveReservations(nextReservations);
+        return nextReservations;
+      });
       return json(200, { reservations: updated });
     }
 
     if (body.action === 'deleteReservation') {
-      const reservations = await loadReservations();
-      const updated = reservations.filter((reservation) => reservation.id !== body.id);
-      await saveReservations(updated);
+      const id = String(body.id || '').trim();
+      if (!id) {
+        return json(400, { message: 'Reservation id is required.' });
+      }
+      const updated = await withReservationLock(async () => {
+        const reservations = await loadReservations();
+        const nextReservations = reservations.filter((reservation) => reservation.id !== id);
+        await saveReservations(nextReservations);
+        return nextReservations;
+      });
       return json(200, { reservations: updated });
     }
 
     return json(400, { message: 'Unknown admin action.' });
   } catch (error) {
     console.error('Admin request failed:', error);
-    return json(500, { message: 'Admin request failed.', error: String(error?.message || error) });
+    return json(500, { message: 'Admin request failed.' });
   }
 };

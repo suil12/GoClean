@@ -1,10 +1,18 @@
 [build]
-  publish = "."
+  publish = "public"
   functions = "netlify/functions"
+
+[functions]
+  included_files = ["lib/**", "public/js/catalog.js"]
 
 [[redirects]]
   from = "/api/bookings"
   to = "/.netlify/functions/bookings"
+  status = 200
+
+[[redirects]]
+  from = "/api/subscriptions"
+  to = "/.netlify/functions/subscriptions"
   status = 200
 
 [[redirects]]
